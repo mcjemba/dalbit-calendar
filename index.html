@@ -4104,7 +4104,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
   }
   async function showDalbitNotification(title,body,tag){
     if(notificationPermission()!=='granted')return false;
-    const options={body,tag,icon:'./icon-feb23-v2-192.png',badge:'./icon-feb23-v2-192.png',data:{url:new URL('./',location.href).href}};
+    const options={body,tag,renotify:true,silent:false,icon:'./icon-feb23-v2-192.png',badge:'./icon-feb23-v2-192.png',data:{url:new URL('./',location.href).href}};
     try{
       if('serviceWorker' in navigator){
         const registration=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);

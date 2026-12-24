@@ -787,6 +787,17 @@ button:active { transform: scale(0.96); }
 .sheet-title { font-size: 18px; font-weight: 700; }
 .sheet-sub { font-size: 13px; color: var(--quiet); margin-top: 2px; }
 
+/* Quick add from the selected day's detail sheet. */
+#daySheet .sheet-top > div:first-child { flex: 1; min-width: 0; }
+#daySheet #detailDateText { font-size: clamp(13px, 4vw, 18px); }
+.day-header-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.day-header-actions .icon-close { flex: none; }
+.day-header-actions .day-header-add {
+  height: 34px; min-height: 34px; flex: none; padding: 0 9px;
+  font-size: 12px; font-weight: 700; white-space: nowrap; border-radius: 9px;
+}
+
+
 .icon-close {
   width: 34px;
   height: 34px;
@@ -1065,7 +1076,10 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         <div class="sheet-title" id="detailDateText">12월 22일</div>
         <div class="sheet-sub" id="detailSubText"></div>
       </div>
-      <button class="icon-close" data-close="daySheet"><svg class="glyph"><use href="#glyph-x"/></svg></button>
+      <div class="day-header-actions">
+        <button type="button" class="btn-primary day-header-add" id="openAddFromDayTop">+ 일정추가</button>
+        <button class="icon-close" data-close="daySheet" aria-label="닫기"><svg class="glyph"><use href="#glyph-x"/></svg></button>
+      </div>
     </div>
     <div class="evt-list" id="detailList"></div>
     <div class="sheet-actions">
@@ -3746,10 +3760,12 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
   document.getElementById('evtMemo').addEventListener('input', autoResizeMemo);
 
   document.getElementById('addBtn').addEventListener('click', () => openEventModal(null));
-  document.getElementById('openAddFromDay').addEventListener('click', () => {
+  function addEventFromSelectedDay() {
     closeSheet('daySheet');
     openEventModal(null);
-  });
+  }
+  document.getElementById('openAddFromDay').addEventListener('click', addEventFromSelectedDay);
+  document.getElementById('openAddFromDayTop').addEventListener('click', addEventFromSelectedDay);
 
   function handleSaveEvent() {
     const title = document.getElementById('evtTitle').value.trim();

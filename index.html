@@ -852,6 +852,16 @@ button:active { transform: scale(0.96); }
 .input:focus { outline: 2px solid #333; }
 textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 1.5; }
 
+ .evt-datetime-row {display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1.02fr) minmax(0,1fr);gap:5px;width:100%;}
+.evt-datetime-field {display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--quiet);font-weight:600;}
+.evt-datetime-field .input {box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:8px 5px;font-size:13px;font-family:system-ui,sans-serif;height:44px;min-height:44px;border-radius:9px;font-weight:400;}
+.evt-datetime-field input::-webkit-calendar-picker-indicator {margin:0;padding:0;width:12px;}
+.evt-datetime-field input::-webkit-datetime-edit {padding:0;}
+.evt-datetime-field select {padding-right:1px;letter-spacing:-.3px;}
+.reminder-hint {font-size:11px;color:var(--quiet);line-height:1.45;margin-top:-8px;}
+.reminder-badge {display:inline-flex;align-items:center;white-space:nowrap;color:#72541c;background:#fff4d6;padding:1px 5px;border-radius:6px;font-size:11px;font-weight:500;letter-spacing:0;vertical-align:baseline;flex-shrink:0;}
+.month-reminder {font-size:.8em;margin-right:1px;}
+@media(max-width:350px){#eventSheet .sheet{padding-left:10px;padding-right:10px}.evt-datetime-row{gap:3px}.evt-datetime-field .input{font-size:12px;padding-left:3px;padding-right:2px;}}
 .row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1109,10 +1119,11 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       </div>
       <div id="recentTitleDropdown" style="display:none;max-height:170px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;padding:4px;"></div>
     </div>
-    <div class="row-2" style="margin-bottom:10px;">
-      <input class="input" id="evtDate" type="date" min="1900-01-01" max="2200-12-31" aria-label="날짜">
-      <input class="input" id="evtTime" type="time" aria-label="시간">
-    </div>
+    <div class="evt-datetime-row">
+      <label class="evt-datetime-field" for="evtDate"><span>날짜</span><input class="input" id="evtDate" type="date" min="1900-01-01" max="2200-12-31" aria-label="날짜"></label>
+      <label class="evt-datetime-field" for="evtTime"><span>시간</span><input class="input" id="evtTime" type="time" aria-label="시간"></label>
+      <label class="evt-datetime-field" for="evtReminder"><span>알림</span><select class="input" id="evtReminder" aria-label="알림 시간"><option value="">알림 없음</option><option value="0">정시</option><option value="5">5분 전</option><option value="10">10분 전</option><option value="15">15분 전</option><option value="30">30분 전</option><option value="60">1시간 전</option><option value="120">2시간 전</option><option value="1440">1일 전</option></select></label>
+    </div><div id="evtReminderHint" class="reminder-hint" hidden aria-live="polite"></div>
     <div class="field-group">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;gap:4px;flex-wrap:wrap;">
         <div class="field-label" style="margin:0;">글자 색상</div>
@@ -1375,9 +1386,10 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         <button class="btn-secondary" id="setOpenSwitch" style="height:36px;padding:0 12px;">관리</button>
       </div>
       <div class="setting-row">
-        <div>
-          <div class="setting-title">일정 백업</div>
-          <div class="setting-desc">모든 일정 · 메모 · 색상 · 아이콘 · 사진 · 설정을 파일로 저장 (다운로드 폴더 또는 Drive에 보관)</div>
+        <div style="flex:1;min-width:0;"><div class="setting-title">일정 알림</div><div class="setting-desc" id="notificationStatus">브라우저 알림 권한 확인</div><div class="setting-desc">캘린더가 열려 있을 때 확인합니다. 앱 종료·절전 중에는 정시 알림이 보장되지 않습니다.</div></div>
+        <div style="display:flex;flex-direction:column;gap:5px;flex:none;"><button class="btn-secondary" id="enableReminders" style="height:34px;padding:0 10px;">알림 허용</button><button class="btn-secondary" id="testReminders" style="height:34px;padding:0 10px;">알림 테스트</button></div>
+      </div><div class="setting-row"><div><div class="setting-title">일정 백업</div>
+          <div class="setting-desc">모든 일정 · 알림 · 메모 · 색상 · 아이콘 · 사진 · 설정을 파일로 저장 (다운로드 폴더 또는 Drive에 보관)</div>
         </div>
         <button class="btn-secondary" id="setExportBtn" style="height:36px;padding:0 12px;">내보내기</button>
       </div>
@@ -1955,6 +1967,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       weekList.classList.remove('active');
       renderMonth(events);
     }
+    checkReminders();
   }
 
   // The imported December/January schedule should use normal-weight text.
@@ -2079,7 +2092,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         if (weight) line.style.fontWeight = weight;
         if (ev.italic) line.style.fontStyle = 'italic';
         const dd = ev.dday ? `[${calcDDay(ymd)}] ` : '';
-        line.innerHTML = escapeHtml(dd) + iconHtml(ev.icon, false) + escapeHtml(ev.title);
+        line.innerHTML = (reminderLabel(ev) ? '<span class="month-reminder" title="'+escapeHtml(reminderLabel(ev))+'">🔔</span>' : '') + escapeHtml(dd) + iconHtml(ev.icon, false) + escapeHtml(ev.title);
         evtBox.appendChild(line);
       });
       top.appendChild(evtBox);
@@ -2286,6 +2299,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
           item.innerHTML = `
             ${ev.time ? `<span class="w-evt-time">${ev.time}</span>` : ''}
             <span class="w-evt-title ${isHexCol ? '' : 'c-' + (ev.color || 'slate')}${ev.important ? ' important' : ''}"${colStyle}>${iconHtml(ev.icon, false)}${escapeHtml(ev.title)}</span>
+            ${reminderBadge(ev)}
           `;
           bodyCol.appendChild(item);
         });
@@ -2369,7 +2383,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         lbl.style.fontSize = '14px';
         lbl.style.fontWeight = '600';
         lbl.style.color = '#333';
-        lbl.textContent = me.title ? `${me.title} (마크)` : '마크';
+        lbl.textContent = (me.title ? `${me.title} (마크)` : '마크') + (reminderLabel(me) ? ' · ' + reminderLabel(me) : '');
         left.appendChild(lbl);
         mRow.appendChild(left);
         const hint = document.createElement('span');
@@ -2402,7 +2416,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
               ${ddTag}
               <span class="row-mark-slot"></span>
             </div>
-            <div class="evt-row-meta">${ev.time ? ev.time : '종일'} · ${escapeHtml(ev.cal || '기본')}${rLabel ? ' · ' + rLabel : ''}</div>
+            <div class="evt-row-meta">${ev.time ? ev.time : '종일'} · ${escapeHtml(ev.cal || '기본')}${rLabel ? ' · ' + rLabel : ''} ${reminderBadge(ev)}</div>
             ${ev.memo ? `<div class="evt-row-memo">${escapeHtml(ev.memo)}</div>` : ''}
             ${photosHtml}
           </div>
@@ -2708,6 +2722,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     setDaySel.value = String(dayPx);
     setLunarChk.checked = showLunar;
     renderTrashList();
+    refreshReminderPermission();
     openSheet('settingsSheet');
   });
   document.getElementById('addFontFileBtn').addEventListener('click',()=>document.getElementById('customFontFile').click());
@@ -3684,6 +3699,8 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     document.getElementById('evtTitle').value = ev ? ev.title : '';
     document.getElementById('evtDate').value = ev ? ev.date : selectedYMD;
     document.getElementById('evtTime').value = ev ? (ev.time || '') : nowTime;
+    document.getElementById('evtReminder').value = reminderValue(ev?.reminderMinutes);
+    refreshReminderHint();
     document.getElementById('evtRepeat').value = ev ? (ev.repeat || 'none') : 'none';
     document.getElementById('evtCount').value = ev ? (ev.count || 0) : 0;
     document.getElementById('evtMemo').value = ev ? (ev.memo || '') : '';
@@ -3750,6 +3767,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       title,
       date,
       time: document.getElementById('evtTime').value || '',
+      reminderMinutes: reminderMinutes(document.getElementById('evtReminder').value),
       cal: document.getElementById('evtCal').value || '기본',
       important: document.getElementById('evtImportant').checked,
       dday: document.getElementById('evtDday').checked,
@@ -3779,6 +3797,8 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     const exercise = exerciseCal();
     if (exercise && isExerciseMark(obj) && markOnly(obj)) obj.cal = exercise.id;
     localStorage.setItem(EVT_PREFIX + id, JSON.stringify(obj));
+    if (obj.reminderMinutes !== null && notificationPermission() === 'default') requestReminderPermission();
+    checkReminders();
     const d = parseYMD(date);
     viewYear = d.getFullYear();
     viewMonth = d.getMonth() + 1;
@@ -4029,7 +4049,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         <span class="evt-dot ${isHexCol ? '' : 'dot-' + (ev.color || 'slate')}"${dotStyle}></span>
         <div>
           <div class="evt-row-title">${escapeHtml(ev.title)}</div>
-          <div class="evt-row-meta">${ev.date}${ev.time ? ' ' + ev.time : ''} · ${escapeHtml(ev.cal || '기본')}${rLabel ? ' · ' + rLabel : ''}</div>
+          <div class="evt-row-meta">${ev.date}${ev.time ? ' ' + ev.time : ''} · ${escapeHtml(ev.cal || '기본')}${rLabel ? ' · ' + rLabel : ''} ${reminderBadge(ev)}</div>
         </div>
       `;
       row.addEventListener('click', () => {
@@ -4050,6 +4070,108 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     setTimeout(() => document.getElementById('searchInput').focus(), 100);
   });
   document.getElementById('searchInput').addEventListener('input', runSearch);
+
+
+  // Local reminders; no personal data leaves this browser.
+  const REMINDER_OPTIONS=new Map([['','알림 없음'],['0','정시'],['5','5분 전'],['10','10분 전'],['15','15분 전'],['30','30분 전'],['60','1시간 전'],['120','2시간 전'],['1440','1일 전']]);
+  const REMINDER_LEDGER='dalbit_reminder_delivered_v1';
+  const REMINDER_GRACE_MS=10*60*1000;
+  let reminderChecking=false;
+  function reminderValue(value){
+    if(value===null||value===undefined||value==='')return '';
+    const v=String(value);return REMINDER_OPTIONS.has(v)?v:'';
+  }
+  function reminderMinutes(value){const v=reminderValue(value);return v===''?null:Number(v);}
+  function reminderLabel(ev){const v=reminderValue(ev?.reminderMinutes);return v===''?'':'🔔 '+REMINDER_OPTIONS.get(v);}
+  function reminderBadge(ev){const title=reminderLabel(ev);return title?'<span class="reminder-badge">'+escapeHtml(title)+'</span>':'';}
+  function notificationPermission(){return (!window.isSecureContext||!('Notification' in window))?'unsupported':Notification.permission;}
+  function refreshReminderHint(){
+    const hint=document.getElementById('evtReminderHint'),selected=document.getElementById('evtReminder').value;
+    hint.hidden=selected==='';if(hint.hidden)return;
+    const status=notificationPermission(),time=document.getElementById('evtTime').value;
+    hint.textContent=(time?'':'시간 없는 일정은 오전 9시 기준. ')+(status==='granted'?'알림 허용됨. 앱 종료·절전 중에는 울리지 않을 수 있어요.':status==='denied'?'알림 차단됨. 브라우저 사이트 설정에서 허용해 주세요.':status==='unsupported'?'이 브라우저에서는 알림을 사용할 수 없어요.':'저장 시 브라우저 알림 권한이 필요해요.');
+  }
+  function refreshReminderPermission(){
+    const status=notificationPermission();
+    document.getElementById('notificationStatus').textContent=({granted:'알림 허용됨',denied:'차단됨 · 브라우저 사이트 설정에서 허용',default:'아직 허용되지 않음',unsupported:'HTTPS 또는 알림 지원 브라우저가 필요합니다.'})[status];
+    document.getElementById('enableReminders').disabled=status!=='default';
+    document.getElementById('testReminders').disabled=status!=='granted';
+    refreshReminderHint();
+  }
+  async function requestReminderPermission(){
+    if(notificationPermission()==='default'){try{await Notification.requestPermission();}catch{}}
+    refreshReminderPermission();checkReminders();return notificationPermission()==='granted';
+  }
+  async function showDalbitNotification(title,body,tag){
+    if(notificationPermission()!=='granted')return false;
+    const options={body,tag,icon:'./icon-feb23-v2-192.png',badge:'./icon-feb23-v2-192.png',data:{url:new URL('./',location.href).href}};
+    try{
+      if('serviceWorker' in navigator){
+        const registration=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+        if(registration){await registration.showNotification(title,options);return true;}
+      }
+    }catch{}
+    try{new Notification(title,options);return true;}catch{return false;}
+  }
+  function readReminderLedger(){
+    try{const value=JSON.parse(localStorage.getItem(REMINDER_LEDGER)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}
+  }
+  function reminderOccurrence(ev,ymd){
+    const mins=reminderMinutes(ev?.reminderMinutes);
+    if(mins===null||!occursOn(ev,ymd))return null;
+    const time=/^([01]\d|2[0-3]):[0-5]\d$/.test(ev.time||'')?ev.time:'09:00';
+    const start=new Date(ymd+'T'+time+':00');if(!Number.isFinite(start.getTime()))return null;
+    const due=new Date(start);if(mins===1440)due.setDate(due.getDate()-1);else due.setMinutes(due.getMinutes()-mins);
+    return {due:due.getTime(),time,tag:JSON.stringify([ev.id,ymd,time,mins]),label:REMINDER_OPTIONS.get(String(mins))};
+  }
+  async function runReminderCheck(){
+    if(notificationPermission()!=='granted')return;
+    const now=Date.now();
+    const dates=[-1,0,1,2].map(n=>{const d=new Date(now);d.setDate(d.getDate()+n);return toYMD(d.getFullYear(),d.getMonth()+1,d.getDate());});
+    const ledger=readReminderLedger();
+    let changed=false;
+    for(const [tag,ts] of Object.entries(ledger)){if(typeof ts!=='number'||ts<now-7*86400000){delete ledger[tag];changed=true;}}
+    if(changed){try{localStorage.setItem(REMINDER_LEDGER,JSON.stringify(ledger));}catch{}}
+    for(const ev of loadAllEvents()){
+      if(!ev||reminderMinutes(ev.reminderMinutes)===null||typeof ev.date!=='string')continue;
+      for(const ymd of dates){
+        const due=reminderOccurrence(ev,ymd);
+        if(!due||due.due>now||now-due.due>REMINDER_GRACE_MS||ledger[due.tag])continue;
+        let current;try{current=JSON.parse(localStorage.getItem(EVT_PREFIX+ev.id)||'null');}catch{}
+        if(!current)continue;
+        const actual=reminderOccurrence(current,ymd);
+        if(!actual||actual.tag!==due.tag||actual.due!==due.due)continue;
+        const title=current.title||current.mark?.text||current.icon||'일정';
+        if(await showDalbitNotification('달빛 캘린더 · '+title,ymd+' '+due.time+' · '+due.label,'dalbit-'+due.tag)){
+          ledger[due.tag]=Date.now();try{localStorage.setItem(REMINDER_LEDGER,JSON.stringify(ledger));}catch{}
+        }
+      }
+    }
+  }
+  async function checkReminders(){
+    if(reminderChecking||notificationPermission()!=='granted')return;
+    reminderChecking=true;
+    try{
+      if(navigator.locks?.request)await navigator.locks.request('dalbit-reminders',{ifAvailable:true},async lock=>{if(lock)await runReminderCheck();});
+      else await runReminderCheck();
+    }catch{}finally{reminderChecking=false;}
+  }
+  document.getElementById('evtReminder').addEventListener('change',()=>{
+    refreshReminderHint();
+    if(document.getElementById('evtReminder').value!==''&&notificationPermission()==='default')requestReminderPermission();
+  });
+  document.getElementById('evtTime').addEventListener('change',refreshReminderHint);
+  document.getElementById('enableReminders').addEventListener('click',requestReminderPermission);
+  document.getElementById('testReminders').addEventListener('click',async()=>{
+    const ok=await showDalbitNotification('달빛 캘린더','알림 테스트입니다.','dalbit-test');
+    document.getElementById('notificationStatus').textContent=ok?'테스트 알림을 보냈습니다.':'알림 전송 실패 · 브라우저와 시스템 설정을 확인해 주세요.';
+  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshReminderPermission();checkReminders();}});
+  window.addEventListener('focus',()=>{refreshReminderPermission();checkReminders();});
+  window.addEventListener('pageshow',checkReminders);
+  window.addEventListener('storage',e=>{if(e.key===null||e.key.startsWith(EVT_PREFIX))checkReminders();});
+  setInterval(checkReminders,10000);
+
 
   seedIfNeeded();
   normalizeImportedScheduleWeight();

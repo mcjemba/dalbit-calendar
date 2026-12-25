@@ -2073,6 +2073,65 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     localStorage.setItem(flag,'1');
   }
 
+  // Photo frames are selected locally from a tiny sample of the visible thumbnail.
+  // No photo bytes are changed, sent, or written to the schedule.
+  const photoBorderCache = new Map();
+  function photoBorderFromPixels(pixels, side) {
+    let lum = 0, total = 0, satTotal = 0, hx = 0, hy = 0, hueWeight = 0;
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const i = (y * side + x) * 4;
+      const a = pixels[i+3] / 255;
+      if (a < .1) continue;
+      const r = pixels[i] / 255, g = pixels[i+1] / 255, b = pixels[i+2] / 255;
+      const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max-min;
+      const weight = a * ((x<3 || x>=side-3 || y<3 || y>=side-3) ? 2 : 1);
+      lum += weight * (0.2126*r + 0.7152*g + 0.0722*b);
+      total += weight;
+      const sat = max ? d/max : 0;
+      satTotal += sat * weight;
+      if (d > .06 && sat > .18) {
+        let h = max===r ? ((g-b)/d+6)%6 : max===g ? (b-r)/d+2 : (r-g)/d+4;
+        const w = weight * d;
+        const angle = h * Math.PI / 3;
+        hx += Math.cos(angle) * w; hy += Math.sin(angle) * w; hueWeight += w;
+      }
+    }
+    if (!total) return '#E53935';
+    const light = lum/total, saturation = satTotal/total;
+    if (light >= .80) return '#E53935'; // light/white photo: red
+    if (light <= .24) return '#FFD600'; // dark/black photo: yellow
+    if (saturation < .22 || !hueWeight || Math.hypot(hx,hy)/hueWeight < .24) return light >= .48 ? '#E53935' : '#FFD600';
+    const opposite = (Math.round(Math.atan2(hy,hx)*180/Math.PI)+540)%360;
+    // Vivid complementary hue, dark enough on white calendar cells.
+    return 'hsl(' + opposite + ', 90%, ' + (light >= .48 ? 41 : 49) + '%)';
+  }
+
+  function setPhotoThumbBorder(img) {
+    const key = img.currentSrc || img.src;
+    if (photoBorderCache.has(key)) {
+      img.style.borderColor = photoBorderCache.get(key);
+      return;
+    }
+    const apply = () => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      try {
+        const canvas = document.createElement('canvas');
+        const side = 16;
+        canvas.width = canvas.height = side;
+        const ctx = canvas.getContext('2d', {willReadFrequently:true});
+        if (!ctx) return;
+        const crop = Math.min(img.naturalWidth, img.naturalHeight);
+        ctx.drawImage(img, (img.naturalWidth-crop)/2, (img.naturalHeight-crop)/2, crop,crop,0,0,side,side);
+        const color = photoBorderFromPixels(ctx.getImageData(0,0,side,side).data, side);
+        if (photoBorderCache.size >= 64) photoBorderCache.delete(photoBorderCache.keys().next().value);
+        photoBorderCache.set(key, color);
+        img.style.borderColor = color;
+      } catch {} // retain a clearly visible red border if a photo cannot be sampled
+    };
+    if (img.complete && img.naturalWidth) apply();
+    else img.addEventListener('load', apply, {once:true});
+  }
+
   function renderMonth(events) {
     document.getElementById('ymText').textContent = `${viewYear}년 ${viewMonth}월`;
     const grid = document.getElementById('daysGrid');
@@ -2199,7 +2258,10 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
             th.style.height = '24px';
             th.style.objectFit = 'cover';
             th.style.borderRadius = '4px';
-            th.style.border = '1.5px solid rgba(0,0,0,0.22)';
+            th.className = 'calendar-photo-thumb';
+            th.style.border = '2px solid #E53935';
+            th.style.boxShadow = '0 0 0 .5px rgba(0,0,0,.35)';
+            setPhotoThumbBorder(th);
             th.style.cursor = 'pointer';
             th.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
             th.addEventListener('click', e => {

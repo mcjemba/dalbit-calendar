@@ -840,10 +840,6 @@ button:active { transform: scale(0.96); }
 .dot-rose { background: var(--c-rose); }
 
 .evt-row-title { font-size: calc(15px + var(--evt-size-offset, 0px)); font-weight: 600; }
-.evt-font-size-grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%;}
-.evt-font-size-grid .choice-chip {width:100%;min-width:0;padding:4px 2px;height:auto;min-height:42px;flex-direction:column;justify-content:center;gap:2px;line-height:1.15;white-space:nowrap;}
-.evt-font-size-grid .size-label {font-size:11px;letter-spacing:-.04em;}
-.evt-font-size-grid .size-sample {font-weight:600;line-height:1.05;}
 .evt-row-meta { font-size: 13px; color: var(--quiet); margin-top: 2px; }
 .evt-row-memo { font-size: 12px; color: var(--quiet); margin-top: 4px; white-space: pre-line; }
 
@@ -1146,7 +1142,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     </div><div id="evtReminderHint" class="reminder-hint" hidden aria-live="polite"></div>
     <div class="field-group">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;gap:4px;flex-wrap:wrap;">
-        <div class="field-label" style="margin:0;">글자 크기</div>
+        <select id="evtFontSize" aria-label="글자 크기" title="글자 크기" style="min-width:0;width:90px;max-width:100%;height:29px;border:1px solid #d8d8d8;border-radius:7px;padding:0 3px;font-size:11.5px;font-weight:600;color:#333;background:var(--fill);"><option value="-2">크기: 작게</option><option value="0" selected>크기: 기본</option><option value="2">크기: 크게</option><option value="4">크기: 더 크게</option><option value="6">크기: 최대</option></select>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
           <label style="display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;color:#222;cursor:pointer;background:var(--fill);padding:3px 7px;border-radius:7px;">
             <input type="checkbox" class="setting-check" id="evtImportant" style="width:14px;height:14px;accent-color:#EAB308;">
@@ -1166,7 +1162,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
           </label>
         </div>
       </div>
-      <div class="evt-font-size-grid" id="fontSizeChoices" role="group" aria-label="이 일정의 글자 크기"></div>
+      <div class="chip-grid" id="colorChoices" style="flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;"></div>
     </div>
     <div class="field-group">
       <div class="field-label">아이콘 / 마크</div>
@@ -3034,7 +3030,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
 
   let pickedIcon = '';
   let iconManual = false;
-  let pickedColor = 'slate'; // 기존 일정의 색상은 보존
+  let pickedColor = 'slate';
   let pickedSizeOffset = 0;
   const EVENT_SIZE_OPTIONS = [{offset:-2,label:'작게'},{offset:0,label:'기본'},{offset:2,label:'크게'},{offset:4,label:'더 크게'},{offset:6,label:'최대'}];
   function eventSizeOffset(value) {
@@ -3355,21 +3351,66 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       if (ic) attachLongPressManage(b, 'allicon', idx);
       icBox.appendChild(b);
     });
-    const sizeBox = document.getElementById('fontSizeChoices');
-    sizeBox.innerHTML = '';
-    EVENT_SIZE_OPTIONS.forEach(option => {
+    const colBox = document.getElementById('colorChoices');
+    colBox.innerHTML = '';
+    COLORS.forEach(c => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'choice-chip' + (pickedSizeOffset === option.offset ? ' active' : '');
-      b.setAttribute('aria-pressed', String(pickedSizeOffset === option.offset));
-      b.setAttribute('aria-label', option.label + (option.offset ? ' (' + (option.offset > 0 ? '+' : '') + option.offset + 'px)' : ''));
-      b.innerHTML = `<span class="size-sample" style="font-size:${Math.max(8,14+option.offset)}px">가</span><span class="size-label">${option.label}</span>`;
+      b.className = 'swatch' + (pickedColor === c.id ? ' active' : '');
+      b.style.cssText = `background:${c.hex};width:24px;height:24px;flex:none;`;
+      b.setAttribute('aria-label', c.label);
       b.addEventListener('click', () => {
-        pickedSizeOffset = option.offset;
+        pickedColor = c.id;
+        try {
+          const list = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]').filter(x => x.toLowerCase() !== c.hex.toLowerCase());
+          list.unshift(c.hex);
+          localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
+        } catch {}
         buildEventPickers();
       });
-      sizeBox.appendChild(b);
+      colBox.appendChild(b);
     });
+    const evtPickBtn = document.createElement('button');
+    evtPickBtn.type = 'button';
+    evtPickBtn.className = 'choice-chip';
+    evtPickBtn.textContent = '🎨 색상고르기';
+    evtPickBtn.style.cssText = 'font-size:11.5px;font-weight:700;height:26px;min-height:26px;padding:0 12px;flex:1;min-width:78px;justify-content:center;white-space:nowrap;';
+    const curEvtHex = (pickedColor && pickedColor.startsWith('#')) ? pickedColor : ((COLORS.find(x => x.id === pickedColor) || {}).hex || '#333333');
+    evtPickBtn.addEventListener('click', () => {
+      let rec = [];
+      try { rec = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]'); } catch {}
+      openColorPicker(curEvtHex, Array.isArray(rec) ? rec : [], hex => {
+        pickedColor = hex;
+        const list = (Array.isArray(rec) ? rec : []).filter(x => x.toLowerCase() !== hex.toLowerCase());
+        list.unshift(hex);
+        localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
+        buildEventPickers();
+      });
+    });
+    colBox.appendChild(evtPickBtn);
+
+    const recEvtWrap = document.getElementById('recentEvtColorWrap');
+    const recEvtBox = document.getElementById('recentEvtColors');
+    let recEvtList = [];
+    try { recEvtList = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]'); } catch {}
+    if (recEvtWrap && recEvtBox) {
+      recEvtBox.innerHTML = '';
+      recEvtWrap.style.display = (Array.isArray(recEvtList) && recEvtList.length) ? 'flex' : 'none';
+      (Array.isArray(recEvtList) ? recEvtList : []).forEach(hex => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swatch' + (curEvtHex.toLowerCase() === hex.toLowerCase() ? ' active' : '');
+        b.style.background = hex;
+        b.addEventListener('click', () => {
+          pickedColor = hex;
+          const list = recEvtList.filter(x => x.toLowerCase() !== hex.toLowerCase());
+          list.unshift(hex);
+          localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
+          buildEventPickers();
+        });
+        recEvtBox.appendChild(b);
+      });
+    }
   }
 
   /* Spectrum 2D HSV Color Picker */
@@ -3623,7 +3664,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         if (item.cal) document.getElementById('evtCal').value = item.cal;
         pickedIcon = item.icon || '';
         iconManual = Boolean(item.icon);
-        // Keep the existing event's color and its independently selected size.
+        pickedColor = item.color || 'slate';
         buildEventPickers();
         dd.style.display = 'none';
       });
@@ -3766,6 +3807,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     iconManual = Boolean(ev && ev.icon);
     pickedColor = ev ? (ev.color || 'slate') : 'slate';
     pickedSizeOffset = eventSizeOffset(ev?.fontSizeOffset);
+    document.getElementById('evtFontSize').value = String(pickedSizeOffset);
     pickedPhotos = (ev && Array.isArray(ev.photos) && ev.photos.length) ? [...ev.photos] : (ev && ev.photo ? [ev.photo] : []);
     pickedMark = (ev && ev.mark && ev.mark.text) ? { ...ev.mark } : null;
     markDraft = pickedMark ? { ...pickedMark } : { text: '', shape: 'square', fill: true, color: '#D32F2F' };
@@ -3803,6 +3845,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     m.style.height = Math.max(70, m.scrollHeight + 4) + 'px';
   }
   document.getElementById('evtMemo').addEventListener('input', autoResizeMemo);
+  document.getElementById('evtFontSize').addEventListener('change', e => { pickedSizeOffset = eventSizeOffset(e.target.value); });
 
   document.getElementById('addBtn').addEventListener('click', () => openEventModal(null));
   function addEventFromSelectedDay() {

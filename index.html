@@ -428,6 +428,18 @@ button:active { transform: scale(0.96); }
   margin: 0 auto;
   width: 100%;
 }
+/* Calendar photos: a single row, up to three equal square thumbnails.
+   Use the available cell width on narrow phone screens. */
+.day-photo-row {
+  display:grid;grid-template-columns:repeat(var(--photo-count,1),minmax(0,24px));
+  justify-content:center;align-items:center;gap:2px;width:100%;min-width:0;padding:1px;
+}
+.day-photo-row .calendar-photo-thumb {
+  display:block;width:100%;min-width:0;height:auto;aspect-ratio:1 / 1;
+  object-fit:cover;border-radius:4px;box-sizing:border-box;cursor:pointer;
+}
+.day-bottom:has(.day-photo-row) {flex-direction:column;align-items:stretch;padding-inline:1.5px;}
+.day-bottom:has(.day-photo-row) .more-cnt {align-self:flex-start;}
 .day-marks .mark-badge {
   width: 83.333%;
   box-sizing: border-box;
@@ -2250,14 +2262,14 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
           const wrap = document.createElement('span');
           wrap.className = 'day-marks';
           evtMarks.slice(0, 4).forEach(m => wrap.appendChild(createMarkBadge(m, false)));
-          evtPhotos.slice(0, 2).forEach((item, pidx) => {
+          if (evtPhotos.length) {
+            const photoRow = document.createElement('span');
+            photoRow.className = 'day-photo-row';
+            photoRow.style.setProperty('--photo-count', Math.min(3,evtPhotos.length));
+            evtPhotos.slice(0, 3).forEach((item, pidx) => {
             const th = document.createElement('img');
             th.src = item.src;
             th.alt = item.label || '사진';
-            th.style.width = '24px';
-            th.style.height = '24px';
-            th.style.objectFit = 'cover';
-            th.style.borderRadius = '4px';
             th.className = 'calendar-photo-thumb';
             th.style.border = '2px solid #E53935';
             th.style.boxShadow = '0 0 0 .5px rgba(0,0,0,.35)';
@@ -2268,8 +2280,10 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
               e.stopPropagation();
               openPhotoViewer(evtPhotos, pidx);
             });
-            wrap.appendChild(th);
-          });
+              photoRow.appendChild(th);
+            });
+            wrap.appendChild(photoRow);
+          }
           bottom.appendChild(wrap);
         }
         cell.appendChild(bottom);

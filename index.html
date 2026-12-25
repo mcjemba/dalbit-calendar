@@ -369,7 +369,7 @@ button:active { transform: scale(0.96); }
 }
 
 .evt-line {
-  font-size: var(--evt-font);
+  font-size: max(8px, calc(var(--evt-font) + var(--evt-size-offset, 0px)));
   line-height: 1.14;
   font-weight: 500;
   white-space: nowrap;
@@ -673,7 +673,7 @@ button:active { transform: scale(0.96); }
   flex-shrink: 0;
 }
 .w-evt-title {
-  font-size: calc(var(--evt-font) + 2px);
+  font-size: max(8px, calc(var(--evt-font) + 2px + var(--evt-size-offset, 0px)));
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -839,7 +839,11 @@ button:active { transform: scale(0.96); }
 .dot-purple { background: var(--c-purple); }
 .dot-rose { background: var(--c-rose); }
 
-.evt-row-title { font-size: 15px; font-weight: 600; }
+.evt-row-title { font-size: calc(15px + var(--evt-size-offset, 0px)); font-weight: 600; }
+.evt-font-size-grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%;}
+.evt-font-size-grid .choice-chip {width:100%;min-width:0;padding:4px 2px;height:auto;min-height:42px;flex-direction:column;justify-content:center;gap:2px;line-height:1.15;white-space:nowrap;}
+.evt-font-size-grid .size-label {font-size:11px;letter-spacing:-.04em;}
+.evt-font-size-grid .size-sample {font-weight:600;line-height:1.05;}
 .evt-row-meta { font-size: 13px; color: var(--quiet); margin-top: 2px; }
 .evt-row-memo { font-size: 12px; color: var(--quiet); margin-top: 4px; white-space: pre-line; }
 
@@ -1142,7 +1146,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     </div><div id="evtReminderHint" class="reminder-hint" hidden aria-live="polite"></div>
     <div class="field-group">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;gap:4px;flex-wrap:wrap;">
-        <div class="field-label" style="margin:0;">글자 색상</div>
+        <div class="field-label" style="margin:0;">글자 크기</div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
           <label style="display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;color:#222;cursor:pointer;background:var(--fill);padding:3px 7px;border-radius:7px;">
             <input type="checkbox" class="setting-check" id="evtImportant" style="width:14px;height:14px;accent-color:#EAB308;">
@@ -1162,7 +1166,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
           </label>
         </div>
       </div>
-      <div class="chip-grid" id="colorChoices" style="flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;"></div>
+      <div class="evt-font-size-grid" id="fontSizeChoices" role="group" aria-label="이 일정의 글자 크기"></div>
     </div>
     <div class="field-group">
       <div class="field-label">아이콘 / 마크</div>
@@ -2160,6 +2164,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         const isHexCol = ev.color && ev.color.startsWith('#');
         line.className = `evt-line ${isHexCol ? '' : 'c-' + (ev.color || 'slate')}${ev.important ? ' important' : ''}`;
         if (isHexCol && !ev.important) line.style.color = ev.color;
+        line.style.setProperty('--evt-size-offset', eventSizeOffset(ev.fontSizeOffset) + 'px');
         const weight = calendarEventWeight(ev, ymd);
         if (weight) line.style.fontWeight = weight;
         if (ev.italic) line.style.fontStyle = 'italic';
@@ -2362,7 +2367,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
           const item = document.createElement('div');
           item.className = 'w-evt';
           const isHexCol = ev.color && ev.color.startsWith('#');
-          const styleParts = [];
+          const styleParts = [eventSizeCss(ev)];
           if (isHexCol && !ev.important) styleParts.push(`color:${escapeHtml(ev.color)}`);
           const weight = calendarEventWeight(ev, ymd);
           if (weight) styleParts.push('font-weight:'+weight);
@@ -2483,7 +2488,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         row.innerHTML = `
           <span class="evt-dot ${isHexCol ? '' : 'dot-' + (ev.color || 'slate')}"${dotStyle}></span>
           <div style="flex:1;min-width:0;">
-            <div class="evt-row-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div class="evt-row-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;${eventSizeCss(ev)};">
               <span>${iconHtml(ev.icon, true)}${escapeHtml(ev.title || (ev.mark && ev.mark.text) || '(마크)')}</span>
               ${ddTag}
               <span class="row-mark-slot"></span>
@@ -3029,7 +3034,14 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
 
   let pickedIcon = '';
   let iconManual = false;
-  let pickedColor = 'slate';
+  let pickedColor = 'slate'; // 기존 일정의 색상은 보존
+  let pickedSizeOffset = 0;
+  const EVENT_SIZE_OPTIONS = [{offset:-2,label:'작게'},{offset:0,label:'기본'},{offset:2,label:'크게'},{offset:4,label:'더 크게'},{offset:6,label:'최대'}];
+  function eventSizeOffset(value) {
+    const n = Number(value);
+    return EVENT_SIZE_OPTIONS.some(x => x.offset === n) ? n : 0;
+  }
+  function eventSizeCss(ev) { return '--evt-size-offset:' + eventSizeOffset(ev?.fontSizeOffset) + 'px'; }
   let pickedMark = null;
   let pickedPhotos = [];
   let markDraft = { text: '', shape: 'square', fill: true, color: '#D32F2F' };
@@ -3343,66 +3355,21 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       if (ic) attachLongPressManage(b, 'allicon', idx);
       icBox.appendChild(b);
     });
-    const colBox = document.getElementById('colorChoices');
-    colBox.innerHTML = '';
-    COLORS.forEach(c => {
+    const sizeBox = document.getElementById('fontSizeChoices');
+    sizeBox.innerHTML = '';
+    EVENT_SIZE_OPTIONS.forEach(option => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'swatch' + (pickedColor === c.id ? ' active' : '');
-      b.style.cssText = `background:${c.hex};width:24px;height:24px;flex:none;`;
-      b.setAttribute('aria-label', c.label);
+      b.className = 'choice-chip' + (pickedSizeOffset === option.offset ? ' active' : '');
+      b.setAttribute('aria-pressed', String(pickedSizeOffset === option.offset));
+      b.setAttribute('aria-label', option.label + (option.offset ? ' (' + (option.offset > 0 ? '+' : '') + option.offset + 'px)' : ''));
+      b.innerHTML = `<span class="size-sample" style="font-size:${Math.max(8,14+option.offset)}px">가</span><span class="size-label">${option.label}</span>`;
       b.addEventListener('click', () => {
-        pickedColor = c.id;
-        try {
-          const list = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]').filter(x => x.toLowerCase() !== c.hex.toLowerCase());
-          list.unshift(c.hex);
-          localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
-        } catch {}
+        pickedSizeOffset = option.offset;
         buildEventPickers();
       });
-      colBox.appendChild(b);
+      sizeBox.appendChild(b);
     });
-    const evtPickBtn = document.createElement('button');
-    evtPickBtn.type = 'button';
-    evtPickBtn.className = 'choice-chip';
-    evtPickBtn.textContent = '🎨 색상고르기';
-    evtPickBtn.style.cssText = 'font-size:11.5px;font-weight:700;height:26px;min-height:26px;padding:0 12px;flex:1;min-width:78px;justify-content:center;white-space:nowrap;';
-    const curEvtHex = (pickedColor && pickedColor.startsWith('#')) ? pickedColor : ((COLORS.find(x => x.id === pickedColor) || {}).hex || '#333333');
-    evtPickBtn.addEventListener('click', () => {
-      let rec = [];
-      try { rec = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]'); } catch {}
-      openColorPicker(curEvtHex, Array.isArray(rec) ? rec : [], hex => {
-        pickedColor = hex;
-        const list = (Array.isArray(rec) ? rec : []).filter(x => x.toLowerCase() !== hex.toLowerCase());
-        list.unshift(hex);
-        localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
-        buildEventPickers();
-      });
-    });
-    colBox.appendChild(evtPickBtn);
-
-    const recEvtWrap = document.getElementById('recentEvtColorWrap');
-    const recEvtBox = document.getElementById('recentEvtColors');
-    let recEvtList = [];
-    try { recEvtList = JSON.parse(localStorage.getItem('recent_evt_colors_v1') || '[]'); } catch {}
-    if (recEvtWrap && recEvtBox) {
-      recEvtBox.innerHTML = '';
-      recEvtWrap.style.display = (Array.isArray(recEvtList) && recEvtList.length) ? 'flex' : 'none';
-      (Array.isArray(recEvtList) ? recEvtList : []).forEach(hex => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'swatch' + (curEvtHex.toLowerCase() === hex.toLowerCase() ? ' active' : '');
-        b.style.background = hex;
-        b.addEventListener('click', () => {
-          pickedColor = hex;
-          const list = recEvtList.filter(x => x.toLowerCase() !== hex.toLowerCase());
-          list.unshift(hex);
-          localStorage.setItem('recent_evt_colors_v1', JSON.stringify(list.slice(0, 10)));
-          buildEventPickers();
-        });
-        recEvtBox.appendChild(b);
-      });
-    }
   }
 
   /* Spectrum 2D HSV Color Picker */
@@ -3656,7 +3623,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
         if (item.cal) document.getElementById('evtCal').value = item.cal;
         pickedIcon = item.icon || '';
         iconManual = Boolean(item.icon);
-        pickedColor = item.color || 'slate';
+        // Keep the existing event's color and its independently selected size.
         buildEventPickers();
         dd.style.display = 'none';
       });
@@ -3798,6 +3765,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
     pickedIcon = ev ? (ev.icon || '') : '';
     iconManual = Boolean(ev && ev.icon);
     pickedColor = ev ? (ev.color || 'slate') : 'slate';
+    pickedSizeOffset = eventSizeOffset(ev?.fontSizeOffset);
     pickedPhotos = (ev && Array.isArray(ev.photos) && ev.photos.length) ? [...ev.photos] : (ev && ev.photo ? [ev.photo] : []);
     pickedMark = (ev && ev.mark && ev.mark.text) ? { ...ev.mark } : null;
     markDraft = pickedMark ? { ...pickedMark } : { text: '', shape: 'square', fill: true, color: '#D32F2F' };
@@ -3869,6 +3837,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       photo: pickedPhotos[0] || '',
       photos: [...pickedPhotos],
       color: pickedColor,
+      fontSizeOffset: pickedSizeOffset,
       bold: document.getElementById('evtBold').checked,
       italic: document.getElementById('evtItalic').checked,
       repeat: document.getElementById('evtRepeat').value,
@@ -4141,7 +4110,7 @@ textarea.input { min-height: 70px; resize: none; overflow: hidden; line-height: 
       row.innerHTML = `
         <span class="evt-dot ${isHexCol ? '' : 'dot-' + (ev.color || 'slate')}"${dotStyle}></span>
         <div>
-          <div class="evt-row-title">${escapeHtml(ev.title)}</div>
+          <div class="evt-row-title" style="${eventSizeCss(ev)}">${escapeHtml(ev.title)}</div>
           <div class="evt-row-meta">${ev.date}${ev.time ? ' ' + ev.time : ''} · ${escapeHtml(ev.cal || '기본')}${rLabel ? ' · ' + rLabel : ''} ${reminderBadge(ev)}</div>
         </div>
       `;
